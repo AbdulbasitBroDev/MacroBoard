@@ -31,6 +31,7 @@ const buttonMod = require('../shared/buttons');
 const { createMacroStore } = require('./services/macroStore');
 const { createInputService } = require('./services/inputService');
 const { createHookService } = require('./services/hookService');
+const { loadNativeHook } = require('./services/nativeHook');
 const { createPixelService } = require('./services/pixelService');
 const { createWindowService } = require('./services/windowService');
 const { createUpdateService } = require('./services/updateService');
@@ -136,8 +137,7 @@ function buildRuntimeCatalog() {
   let nutKey = {};
   let nutButton = {};
   try {
-    // eslint-disable-next-line global-require
-    UiohookKey = require('@fainthit/uiohook-napi-suppress').UiohookKey || {};
+    UiohookKey = loadNativeHook().UiohookKey || {};
   } catch (err) {
     /* reported by HookService */
   }
@@ -171,8 +171,8 @@ function buildServices() {
   store = createMacroStore({ dir, log });
 
   const buttons = buildRuntimeCatalog();
-  const input = createInputService({ log, buttons });
   const hook = createHookService({ log, buttons });
+  const input = createInputService({ log, buttons, keyboardEventsArePhysical: hook.keyboardEventsArePhysical });
   const pixel = createPixelService({ log, input, electron: { desktopCapturer, nativeImage, screen } });
   // Started LAZILY inside the service, not here: a session that never waits for
   // a window must never spawn PowerShell at all.

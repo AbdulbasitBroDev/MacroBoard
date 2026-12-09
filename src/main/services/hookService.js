@@ -1,5 +1,7 @@
 'use strict';
 
+const { loadNativeHook, windowsPhysicalKeys } = require('./nativeHook');
+
 /**
  * HookService - global input DETECTION (and optional suppression).
  *
@@ -56,8 +58,7 @@ function createHookService(deps) {
     // The fork's worker consumes keyboard events only, so the "sleep" switch
     // works for keys and deliberately does not apply to mouse buttons - see
     // NEVER_BLOCK_MOUSE_BUTTONS.
-    // eslint-disable-next-line global-require
-    const mod = require('@fainthit/uiohook-napi-suppress');
+    const mod = loadNativeHook();
     uio = mod.uIOhook;
     UiohookKey = mod.UiohookKey;
     if (!uio) throw new Error('module loaded but uIOhook export is missing');
@@ -182,6 +183,7 @@ function createHookService(deps) {
     available,
     reason,
     keyCodes: UiohookKey,
+    keyboardEventsArePhysical: available && windowsPhysicalKeys,
 
     isRunning() {
       return started;

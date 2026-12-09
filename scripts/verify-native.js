@@ -16,6 +16,7 @@
 'use strict';
 
 const path = require('path');
+const { loadNativeHook } = require('../src/main/services/nativeHook');
 
 const checks = [
   {
@@ -27,7 +28,7 @@ const checks = [
   {
     name: '@fainthit/uiohook-napi-suppress (global input detection + key blocking)',
     probe: () => {
-      const mod = require('@fainthit/uiohook-napi-suppress');
+      const mod = loadNativeHook();
       if (!mod || typeof mod.uIOhook === 'undefined') {
         throw new Error('module loaded but uIOhook export is missing');
       }

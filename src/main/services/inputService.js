@@ -123,8 +123,8 @@ function createInputService(deps) {
   // like `while holding RMB: press RMB forever` sees its own synthetic mouseup
   // and tears itself down after a single press - the run stops fighting itself.
   //
-  // Each injection produces exactly one hook event, in order, so the fix is to
-  // remember what we injected and consume those echoes as they arrive:
+  // For injections the hook reports, remember the emitted events and consume
+  // those echoes as they arrive:
   //
   //   physicalDown -> real, starts the hold
   //   synthDown    -> echo, ignored
@@ -145,6 +145,8 @@ function createInputService(deps) {
 
   function noteSynth(buttonId, kind) {
     if (!buttonId) return;
+    // The Windows hook passes injected keys through to the target without echoing them.
+    if (deps.keyboardEventsArePhysical && !buttons.isMouseId(buttonId)) return;
     const list = pendingEcho.get(buttonId) || [];
     list.push({ at: now(), kind });
     pendingEcho.set(buttonId, list);

@@ -68,6 +68,24 @@ test('pressing a MOUSE button goes through the mouse API, not the keyboard', asy
   assert.strictEqual(nut.calls[0].args[0], 1);
 });
 
+test('a physical-only keyboard hook needs echo tracking only for mouse buttons', async () => {
+  const { service, nut } = makeService({ keyboardEventsArePhysical: true });
+  await service.pressBurst('key:A', 1, 0);
+  await service.keyDown('key:LeftShift');
+  await service.releaseAll();
+  await service.pressBurst('mouse:1', 1, 0);
+
+  assert.deepStrictEqual(nut.calls.slice(0, 4).map((c) => c.name), [
+    'keyboard.pressKey', 'keyboard.releaseKey', 'keyboard.pressKey', 'keyboard.releaseKey',
+  ]);
+  for (const key of ['key:A', 'key:LeftShift']) {
+    assert.strictEqual(service.takeEcho(key, 'down'), false);
+    assert.strictEqual(service.takeEcho(key, 'up'), false);
+  }
+  assert.strictEqual(service.takeEcho('mouse:1', 'down'), true);
+  assert.strictEqual(service.takeEcho('mouse:1', 'up'), true);
+});
+
 test('every simulatable mouse button routes to the mouse API', async () => {
   for (const id of ['mouse:1', 'mouse:2', 'mouse:3']) {
     const { service, nut } = makeService();

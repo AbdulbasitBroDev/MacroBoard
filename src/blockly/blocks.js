@@ -211,11 +211,10 @@
       const sleep = new F.FieldSwitch(true, undefined, {
         label: 'sleep',
         onTooltip:
-          'sleep is OFF. The button will start the macro AND still work in the app you are ' +
-          'driving. Click to turn it on and stop the button from reaching that app.',
+          'Sleep is off. The physical trigger press reaches the focused app. Click to block it.',
         offTooltip:
-          'sleep is ON. The button starts the macro only and is never entered into the app you ' +
-          'are driving. Click to turn it off and let the button through as normal.',
+          'Sleep is on. The physical trigger press starts the macro. Key presses sent by the macro ' +
+          'still reach the focused app.',
       });
       block.appendDummyInput()
         .appendField(sleep, 'SUPPRESS')

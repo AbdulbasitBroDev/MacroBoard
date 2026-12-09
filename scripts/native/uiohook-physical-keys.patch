@@ -1,0 +1,18 @@
+diff --git a/libuiohook/src/windows/input_hook.c b/libuiohook/src/windows/input_hook.c
+--- a/libuiohook/src/windows/input_hook.c
++++ b/libuiohook/src/windows/input_hook.c
+@@ -256,4 +256,14 @@
+ LRESULT CALLBACK keyboard_hook_event_proc(int nCode, WPARAM wParam, LPARAM lParam) {
++    if (nCode < 0) {
++        return CallNextHookEx(keyboard_event_hhook, nCode, wParam, lParam);
++    }
++
+     KBDLLHOOKSTRUCT *kbhook = (KBDLLHOOKSTRUCT *) lParam;
++    // Sleep and keyboard triggers apply only to physical input. Keep
++    // software-generated key-downs and key-ups on their way to the target.
++    if (kbhook->flags & LLKHF_INJECTED) {
++        return CallNextHookEx(keyboard_event_hhook, nCode, wParam, lParam);
++    }
++
+     switch (wParam) {
+         case WM_KEYDOWN:

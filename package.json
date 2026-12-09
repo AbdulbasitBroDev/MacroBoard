@@ -40,6 +40,7 @@
     "appId": "com.MacroBoard.app",
     "productName": "MacroBoard",
     "asar": true,
+    "asarUnpack": ["src/main/native/**/*.node"],
     "npmRebuild": false,
     "directories": {
       "output": "release"
