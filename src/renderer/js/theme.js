@@ -18,12 +18,12 @@
   /** Per-category block styles, so every category reads as its own family. */
   function blockStyles() {
     return {
-      mb_start: { colourPrimary: CATS.START.colour, colourSecondary: '#e0577f', colourTertiary: '#b84365' },
-      mb_mouse: { colourPrimary: CATS.MOUSE.colour, colourSecondary: '#3d8fd1', colourTertiary: '#2f6fa5' },
-      mb_keyboard: { colourPrimary: CATS.KEYBOARD.colour, colourSecondary: '#2bb88f', colourTertiary: '#1f8f6e' },
-      mb_control: { colourPrimary: CATS.CONTROL.colour, colourSecondary: '#e08f3c', colourTertiary: '#b56f28' },
-      mb_logic: { colourPrimary: CATS.LOGIC.colour, colourSecondary: '#e07a22', colourTertiary: '#b45c14' },
-      mb_values: { colourPrimary: CATS.VALUES.colour, colourSecondary: '#8f7ad6', colourTertiary: '#6f5cae' },
+      mb_start: { colourPrimary: CATS.START.colour, colourSecondary: '#803e56', colourTertiary: '#693247' },
+      mb_mouse: { colourPrimary: CATS.MOUSE.colour, colourSecondary: '#2e5780', colourTertiary: '#244565' },
+      mb_keyboard: { colourPrimary: CATS.KEYBOARD.colour, colourSecondary: '#1f604e', colourTertiary: '#184b3d' },
+      mb_control: { colourPrimary: CATS.CONTROL.colour, colourSecondary: '#784a2a', colourTertiary: '#633c23' },
+      mb_logic: { colourPrimary: CATS.LOGIC.colour, colourSecondary: '#484a80', colourTertiary: '#383b66' },
+      mb_values: { colourPrimary: CATS.VALUES.colour, colourSecondary: '#644077', colourTertiary: '#513362' },
     };
   }
 
@@ -34,18 +34,18 @@
       blockStyles: blockStyles(),
       componentStyles: {
         workspaceBackgroundColour: COLOURS.background,
-        toolboxBackgroundColour: '#12151f',
+        toolboxBackgroundColour: COLOURS.surface,
         toolboxForegroundColour: COLOURS.textDim,
-        flyoutBackgroundColour: '#171b28',
+        flyoutBackgroundColour: COLOURS.surfaceAlt,
         flyoutForegroundColour: COLOURS.textDim,
-        flyoutOpacity: 0.97,
-        scrollbarColour: '#333a52',
-        insertionMarkerColour: '#9d86ff',
+        flyoutOpacity: 1,
+        scrollbarColour: '#3b4a55',
+        insertionMarkerColour: COLOURS.accentSoft,
         insertionMarkerOpacity: 0.35,
-        cursorColour: '#9d86ff',
-        markerColour: '#9d86ff',
+        cursorColour: COLOURS.accentSoft,
+        markerColour: COLOURS.accentSoft,
       },
-      fontStyle: { family: 'Inter, Segoe UI, system-ui, sans-serif', weight: '500', size: 12 },
+      fontStyle: { family: 'Segoe UI Variable Text, Segoe UI, system-ui, sans-serif', weight: '500', size: 12 },
       // Draw a hat on start blocks, which is what makes them read as "when ... "
       startHats: true,
     });

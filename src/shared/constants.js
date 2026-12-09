@@ -151,30 +151,30 @@
     MEASURED_CAPTURE_MS: 117,
   };
 
-  /** Colours used for the dark "premium" theme + block categories. */
+  /** Colours shared by the desktop window and the Blockly theme. */
   var COLOURS = {
-    background: '#0d0f16',
-    surface: '#151824',
-    surfaceAlt: '#1c2030',
-    border: '#262b3d',
-    text: '#e6e9f2',
-    textDim: '#8f97ad',
-    accent: '#7c5cff',
-    accentSoft: '#9d86ff',
-    success: '#2fd07f',
-    warning: '#ffb340',
-    danger: '#ff5d6c',
-    idle: '#5b6379',
+    background: '#10161b',
+    surface: '#171f25',
+    surfaceAlt: '#202a32',
+    border: '#2b363f',
+    text: '#ecf3f5',
+    textDim: '#b0bec7',
+    accent: '#8be5bf',
+    accentSoft: '#b6f5d9',
+    success: '#8be5bf',
+    warning: '#f5c685',
+    danger: '#ffaab4',
+    idle: '#8194a1',
   };
 
   /** Toolbox category -> block colour + css class suffix. */
   var CATEGORIES = {
-    START: { name: 'Start', colour: '#ff6b9d' },
-    MOUSE: { name: 'Mouse', colour: '#4dabf7' },
-    KEYBOARD: { name: 'Keyboard', colour: '#38d9a9' },
-    CONTROL: { name: 'Control', colour: '#ffa94d' },
-    LOGIC: { name: 'Logic', colour: '#ff922b' },
-    VALUES: { name: 'Values', colour: '#b197fc' },
+    START: { name: 'Start', colour: '#9a4b68' },
+    MOUSE: { name: 'Mouse', colour: '#386a9c' },
+    KEYBOARD: { name: 'Keyboard', colour: '#26735e' },
+    CONTROL: { name: 'Control', colour: '#925b33' },
+    LOGIC: { name: 'Logic', colour: '#56599a' },
+    VALUES: { name: 'Values', colour: '#7a4a91' },
   };
 
   /**

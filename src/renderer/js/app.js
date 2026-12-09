@@ -30,6 +30,7 @@
     startDesc: document.getElementById('start-desc'),
     compileBadge: document.getElementById('compile-badge'),
     compileText: document.getElementById('compile-text'),
+    macroTitle: document.getElementById('macro-title'),
     btnRun: document.getElementById('btn-run'),
     btnStop: document.getElementById('btn-stop'),
     btnRecord: document.getElementById('btn-record'),
@@ -90,9 +91,11 @@
     const line = document.createElement('div');
     line.className = 'log-line ' + (level || 'info');
     const t = new Date();
-    line.textContent =
+    const time = document.createElement('time');
+    time.textContent =
       String(t.getHours()).padStart(2, '0') + ':' + String(t.getMinutes()).padStart(2, '0') + ':' +
-      String(t.getSeconds()).padStart(2, '0') + '  ' + message;
+      String(t.getSeconds()).padStart(2, '0');
+    line.append(time, message);
     dom.logPanel.appendChild(line);
   }
 
@@ -113,13 +116,14 @@
   function setLogPaused(paused) {
     state.logPaused = paused;
     dom.btnPauseLog.classList.toggle('active', paused);
-    dom.btnPauseLog.textContent = paused ? '>' : 'II';
+    dom.btnPauseLog.setAttribute('aria-pressed', String(paused));
+    dom.btnPauseLog.setAttribute('aria-label', paused ? 'Resume activity log' : 'Pause activity log');
     dom.btnPauseLog.title = paused
       ? 'Resume the activity log (' + state.logBuffer.length + ' entry/entries waiting)'
       : 'Pause the activity log (entries are still captured while paused)';
 
     if (paused) {
-      modals.toast('Activity log paused. Nothing is being lost - click ' + String.fromCharCode(9654) + ' to resume.', 'ok');
+      modals.toast('Activity log paused.', 'ok');
       return;
     }
     const pending = state.logBuffer.splice(0, state.logBuffer.length);
@@ -204,19 +208,27 @@ function noteTouchedStart(event) {
   }
 }
 
-function recompile(opts) {
+  function renderRunButton() {
+    const armed = activeIsArmed();
+    const start = state.armedStart;
+    dom.btnRun.classList.toggle('disarm', armed);
+    dom.btnRun.textContent = armed ? 'Disarm' : state.compiler.runButtonLabel(start);
+    dom.btnRun.title = armed ? 'Disarm this macro'
+      : start && start.kind !== MB.constants.START.MANUAL
+        ? 'Arm this trigger (' + state.compiler.describeStart(start) + ')'
+        : 'Run the macro';
+  }
+
+  function recompile(opts) {
     opts = opts || {};
     ensureStartBlock();
     const result = state.compiler.compileWorkspace(state.workspace);
     state.lastCompile = result;
     state.armedStart = result.start;
 
-    if (!activeIsArmed()) dom.btnRun.textContent = state.compiler.runButtonLabel(result.start);
-    dom.btnRun.title =
-      result.start && result.start.kind !== MB.constants.START.MANUAL
-        ? 'Arm this trigger (' + state.compiler.describeStart(result.start) + ')'
-        : 'Run the macro';
+    renderRunButton();
     dom.startDesc.textContent = result.start ? state.compiler.describeStart(result.start) : 'no start block';
+    dom.startDesc.title = dom.startDesc.textContent;
 
     if (!result.ok) {
       dom.compileBadge.dataset.kind = 'error';
@@ -251,11 +263,13 @@ function recompile(opts) {
   // ---------------------------------------------------------------- macros
 
   function renderMacroList() {
+    dom.macroTitle.textContent = state.activeName || 'Untitled macro';
+    dom.macroTitle.title = dom.macroTitle.textContent;
     dom.macroList.innerHTML = '';
     if (!state.macros.length) {
       const li = document.createElement('li');
       li.className = 'empty';
-      li.textContent = 'No saved macros yet — press Save.';
+      li.textContent = 'No saved macros yet';
       dom.macroList.appendChild(li);
       return;
     }
@@ -876,17 +890,16 @@ function recompile(opts) {
       mode = 'error';
       text = 'Limited functionality';
     }
-    dom.statusPill.title = armedCount > 1 ? 'Also armed: ' + armedNames.join(', ') : '';
+    const diagnosticsTitle = text + ' · Open diagnostics';
+    dom.statusPill.title = armedNames.length
+      ? diagnosticsTitle + '\nAlso armed: ' + armedNames.join(', ')
+      : diagnosticsTitle;
 
     dom.statusPill.dataset.state = mode;
     dom.statusText.textContent = text;
     dom.btnRecord.classList.toggle('btn-primary', Boolean(status.recording));
-    dom.btnRecord.querySelector('.rec-dot').style.background = status.recording ? '#fff' : '';
     dom.recordBanner.classList.toggle('hidden', !status.recording);
-    // "Disarm" only when THIS macro is armed; otherwise keep its own Arm label.
-    dom.btnRun.textContent = armedHere
-      ? 'Disarm'
-      : state.compiler.runButtonLabel(state.lastCompile ? state.lastCompile.start : null);
+    renderRunButton();
     updateRecordHotkeyHint();
     renderMacroList();
   }
@@ -969,12 +982,12 @@ function recompile(opts) {
       zoom: {
         controls: true,
         wheel: true,
-        startScale: 0.9,
+        startScale: 0.95,
         maxScale: 2.4,
         minScale: 0.35,
         scaleSpeed: 1.12,
       },
-      grid: { spacing: 26, length: 3, colour: '#1a1f2e', snap: false },
+      grid: { spacing: 24, length: 2, colour: '#2d3940', snap: false },
       move: { scrollbars: true, drag: true, wheel: true },
       scrollbars: true,
       sounds: false,

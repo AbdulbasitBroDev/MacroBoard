@@ -1,171 +1,122 @@
-/* ==========================================================================
-   MacroBoard - Blockly dark theme overrides.
+/* Blockly 13 renders the toolbox and popovers outside the block theme. */
 
-   The Blockly theme (js/theme.js) handles the canvas, grid and block colours;
-   this file handles the chrome Blockly renders as plain DOM, which the theme API
-   does not cover.
-   ========================================================================== */
+#workspace .blocklySvg { background-color: transparent; }
 
-.blocklySvg {
-  background-color: transparent !important;
+#workspace .blocklyToolbox {
+  min-width: 141px;
+  padding: 10px 9px 18px;
+  border-right: 1px solid var(--border);
 }
 
-/* ---- toolbox ------------------------------------------------------------ */
-
-.blocklyToolboxDiv {
-  background-color: #12151f !important;
-  border-right: 1px solid #262b3d;
-  padding: 8px 0 24px;
-}
-
-.blocklyTreeRow {
-  height: 34px !important;
-  line-height: 34px !important;
-  padding: 0 12px 0 8px !important;
-  margin: 2px 8px !important;
-  border-radius: 7px;
-  color: #8f97ad !important;
-  font-family: var(--font);
-  font-size: 12.5px;
-  font-weight: 550;
-  transition: background 0.12s, color 0.12s;
-}
-
-.blocklyTreeRow:hover {
-  background-color: #1c2030 !important;
-  color: #e6e9f2 !important;
-}
-
-.blocklyTreeSelected {
-  background-color: rgba(124, 92, 255, 0.16) !important;
-  color: #e6e9f2 !important;
-}
-
-/* ---- flyout ------------------------------------------------------------ */
-
-.blocklyFlyoutBackground {
-  fill: #171b28 !important;
-  fill-opacity: 0.97 !important;
-}
-
-.blocklyFlyoutScrollbar {
-  opacity: 0.4;
-}
-
-/* ---- labels + text ----------------------------------------------------- */
-
-.blocklyTreeLabel,
-.blocklyFlyoutLabelText {
-  font-family: var(--font) !important;
-  color: #8f97ad;
-}
-
-.blocklyFlyoutLabelText {
-  fill: #616b82 !important;
-  font-size: 11px !important;
+#workspace .blocklyToolbox::before {
+  content: "Blocks";
+  display: block;
+  padding: 8px 9px 11px;
+  color: var(--text-faint);
+  font: 650 11px var(--font);
+  letter-spacing: 0.65px;
   text-transform: uppercase;
-  letter-spacing: 0.8px;
 }
 
-.blocklyText {
-  font-family: var(--font) !important;
-  font-weight: 500;
+#workspace .blocklyToolboxCategory {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: 36px;
+  margin-bottom: 3px;
+  padding: 0 9px;
+  padding-left: 9px !important;
+  border-radius: var(--radius-sm);
+  border-left-width: 0 !important;
+  color: var(--text-dim);
+  cursor: pointer;
 }
 
-.blocklyHtmlInput {
-  box-sizing: border-box !important;
-  padding: 2px 4px !important;
-  border: 1px solid #5b6379 !important;
-  border-radius: 4px !important;
-  background: #1c2030 !important;
-  color: #e6e9f2 !important;
-  font-family: var(--font) !important;
-  font-size: 13px !important;
-  outline: none !important;
+#workspace .blocklyToolboxCategory::before {
+  content: "";
+  flex: 0 0 9px;
+  height: 9px;
+  border-left: 9px solid;
+  border-left-color: inherit;
+  border-radius: 50%;
+  filter: brightness(1.55);
 }
 
-.blocklyHtmlInput:focus {
-  border-color: #9d86ff !important;
+#workspace .blocklyToolboxCategoryIcon { display: none !important; }
+
+#workspace .blocklyToolboxCategoryLabel {
+  padding: 0;
+  color: inherit;
+  font: 600 13px var(--font);
+  cursor: inherit;
 }
 
-/* ---- zoom / trashcan / scrollbars -------------------------------------- */
-
-.blocklyZoom > image,
-.blocklyTrash > image {
-  opacity: 0.5;
-}
-.blocklyZoom > image:hover,
-.blocklyTrash > image:hover {
-  opacity: 0.9;
+#workspace .blocklyToolboxCategory:hover {
+  background: var(--surface-2);
+  color: var(--text);
 }
 
-.blocklyScrollbarHandle {
-  fill: #333a52 !important;
-}
-.blocklyScrollbarHandle:hover {
-  fill: #48506e !important;
+#workspace .blocklyToolboxSelected {
+  background: var(--surface-3) !important;
+  color: var(--text);
 }
 
-/* ---- right-click menu + tooltips --------------------------------------- */
-
-.blocklyContextMenu,
-.blocklyWidgetDiv .goog-menu {
-  background-color: #151824 !important;
-  border: 1px solid #333a52 !important;
-  border-radius: 7px !important;
-  box-shadow: var(--shadow) !important;
-  color: #e6e9f2 !important;
-  font-family: var(--font) !important;
-  font-size: 12.5px !important;
-  padding: 4px !important;
+#workspace .blocklyToolboxCategoryContainer:focus-visible .blocklyToolboxCategory {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
 }
 
-.goog-menuitem {
-  border-radius: 5px;
-  padding: 6px 10px !important;
-  color: #e6e9f2 !important;
-}
-.goog-menuitem-highlight,
-.goog-menuitem:hover {
-  background-color: #232839 !important;
-  border-color: transparent !important;
-}
-.goog-menuitem-disabled .goog-menuitem-content {
-  color: #616b82 !important;
-}
-.goog-menu {
-  background-color: #151824 !important;
-  border: 1px solid #333a52 !important;
-  border-radius: 7px !important;
-  box-shadow: var(--shadow) !important;
+#workspace .blocklyFlyoutBackground { stroke: var(--border-strong); stroke-width: 1px; }
+#workspace .blocklyFlyoutLabelText {
+  fill: var(--text-dim);
+  font: 600 12px var(--font);
 }
 
-.blocklyTooltipDiv {
-  background-color: #1c2030 !important;
-  border: 1px solid #333a52 !important;
-  border-radius: 8px !important;
-  box-shadow: var(--shadow) !important;
-  color: #e6e9f2 !important;
-  font-family: var(--font) !important;
-  font-size: 12px !important;
-  line-height: 1.55 !important;
-  padding: 9px 11px !important;
+#workspace .blocklyScrollbarHandle { fill: var(--border-strong); opacity: 0.65; }
+#workspace .blocklyScrollbarHandle:hover { fill: var(--text-faint); opacity: 1; }
+
+#workspace .blocklyZoom > image,
+#workspace .blocklyTrash > image {
+  filter: brightness(1.55);
+  opacity: 0.75;
+}
+#workspace .blocklyZoom > image:hover,
+#workspace .blocklyTrash > image:hover { opacity: 1; }
+
+.blocklyWidgetDiv .blocklyHtmlInput {
+  box-sizing: border-box;
+  border: 1px solid var(--accent);
+  background: var(--surface-2);
+  color: var(--text);
+  font-family: var(--font);
+}
+
+.blocklyWidgetDiv .blocklyMenu,
+.blocklyDropDownDiv .blocklyMenu,
+body .blocklyTooltipDiv {
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow);
+  font: 13px/1.5 var(--font);
+}
+
+body .blocklyTooltipDiv {
   max-width: 380px;
-  white-space: pre-wrap !important;
+  padding: 8px 11px;
+  white-space: pre-wrap;
 }
 
-/* ---- selection rect + delete highlight --------------------------------- */
+body .blocklyMenuItem { color: var(--text); }
+body .blocklyMenuItemHighlight { background: var(--surface-3); }
+body .blocklyMenuItemDisabled { color: var(--text-faint); }
+body .blocklyMenuSeparator { background: var(--border); }
+body .blocklyMenuItemCheckbox { filter: invert(1); }
 
-.blocklySelected > .blocklyPath {
-  stroke: #9d86ff !important;
-  stroke-width: 2px !important;
+#workspace .blocklySelected > .blocklyPath {
+  stroke: var(--accent-soft);
+  stroke-width: 2px;
 }
-
-.blocklyDeleteHighlight > .blocklyPath {
-  fill: #ff5d6c !important;
-}
-
-/* The dark canvas is set by the theme; keep the grid subtle. */
-.blocklyMainBackground {
-  stroke: none !important;
-}
+#workspace .blocklyDeleteHighlight > .blocklyPath { fill: #b04b61; }
+#workspace .blocklyMainBackground { stroke: none; }
