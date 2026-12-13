@@ -210,6 +210,28 @@ test('forever press count keeps pressing until Stop, pairing every release', asy
   assert.strictEqual(downs, ups, 'every keyDown must be paired with a keyUp');
 });
 
+test('a forever loop with a single press and fixed wait uses one paced burst', async () => {
+  const { engine } = makeEngine();
+  let call;
+  engine.input.pressBurst = async (button, count, interval, options) => {
+    call = { button, count, interval };
+    assert.strictEqual(options.shouldStop(), false);
+    engine.stop('released trigger');
+    assert.strictEqual(options.shouldStop(), true);
+    return { pressed: 3, aborted: true };
+  };
+  const result = await engine.run([{
+    type: C.STEP.REPEAT,
+    count: { kind: 'forever' },
+    body: [
+      { type: C.STEP.PRESS_KEY, button: 'mouse:1', count: num(1), gapMs: num(0) },
+      { type: C.STEP.WAIT, ms: num(20) },
+    ],
+  }]);
+  assert.deepStrictEqual(call, { button: 'mouse:1', count: Infinity, interval: 20 });
+  assert.strictEqual(result.stopped, true);
+});
+
 test('forever gap hangs after the first press, then Stop ends it', async () => {
   const { engine, log } = makeEngine();
   const p = engine.run([

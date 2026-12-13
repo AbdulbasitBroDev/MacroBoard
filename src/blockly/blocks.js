@@ -185,7 +185,7 @@
     };
 
     /**
-     * The "sleep" switch that both button triggers carry.
+     * The trigger's Sleep switch.
      *
      * ON (the default, and every macro saved before this existed) = the physical
      * press is passed to the rest of the system as usual, so the app you are
@@ -207,19 +207,15 @@
      *     field would ship OFF - the opposite of both the documented default and
      *     what every saved macro already does.
      */
-    function triggerSleepSwitch(block) {
-      const sleep = new F.FieldSwitch(true, undefined, {
+    function triggerSleepSwitch(input, physicalInput, generatedInput) {
+      return input.appendField(new F.FieldSwitch(true, undefined, {
         label: 'sleep',
         onTooltip:
-          'Sleep is off. The physical trigger press reaches the focused app. Click to block it.',
+          'Sleep is on. The physical ' + physicalInput + ' reaches the target app. Click to block it.',
         offTooltip:
-          'Sleep is on. The physical trigger press starts the macro. Key presses sent by the macro ' +
-          'still reach the focused app.',
-      });
-      block.appendDummyInput()
-        .appendField(sleep, 'SUPPRESS')
-        .setAlign(Blockly.RIGHT_ALIGN);
-      return block;
+          'Sleep is off. MacroBoard blocks the physical ' + physicalInput +
+          ' while this trigger is armed. ' + generatedInput + ' sent by the macro still reach the target app.',
+      }), 'SUPPRESS');
     }
 
     Blockly.Blocks[catalog.START.PRESS] = {
@@ -231,7 +227,7 @@
           .appendField('is pressed');
         socket(this, 'COUNT', 1, { min: 1, max: LIMITS.MAX_PRESS_COUNT });
         this.appendDummyInput().appendField('time(s)');
-        triggerSleepSwitch(this);
+        triggerSleepSwitch(this.appendDummyInput().setAlign(Blockly.RIGHT_ALIGN), 'trigger press', 'Key presses');
         this.appendDummyInput().appendField('then');
         this.appendStatementInput('DO').appendField('do');
         this.setTooltip(
@@ -252,7 +248,7 @@
           .appendField('\u25b6  when holding')
           .appendField(btn('trigger', 'mouse:2', 'The key or mouse button to hold down.'), 'BUTTON')
           .appendField('run');
-        triggerSleepSwitch(this);
+        triggerSleepSwitch(this.appendDummyInput().setAlign(Blockly.RIGHT_ALIGN), 'trigger press', 'Key presses');
         this.appendStatementInput('DO').appendField('do');
         this.setTooltip(
           'Runs the blocks below in a continuous loop while the button is held, and stops the instant ' +
@@ -404,25 +400,22 @@ this.appendDummyInput()
     Blockly.Blocks[catalog.START.SCROLL] = {
       init: function () {
         asStart(this, COL.START.colour);
-        this.appendDummyInput()
-          .appendField('?  when scrolled')
+        const header = this.appendDummyInput()
+          .appendField('\u25b6  when scrolled')
           .appendField(
             new Blockly.FieldDropdown([
               ['up', C.SCROLL.UP],
               ['down', C.SCROLL.DOWN],
             ]),
             'DIR'
-          )
-          .appendField('run');
+          );
+        triggerSleepSwitch(header, 'scroll in this direction', 'Scroll actions')
+          .appendField(new Blockly.FieldNumber(C.SCROLL.DEFAULT_TRIGGER_NOTCHES, 1, C.SCROLL.MAX_TRIGGER_NOTCHES, 1), 'NOTCHES')
+          .appendField('notch(es) run');
         this.appendStatementInput('DO').appendField('do');
         this.setTooltip(
-          'Runs the blocks below when the mouse wheel is scrolled that way, anywhere, while armed.' +
-            String.fromCharCode(10) + String.fromCharCode(10) +
-            'It fires ONCE per scroll gesture, not once per wheel click - a single flick of the wheel ' +
-            'delivers a burst of events, and running the macro for each of them would flood it. It ' +
-            're-arms once you stop scrolling.' +
-            String.fromCharCode(10) + String.fromCharCode(10) +
-            'The wheel is global: scrolling in any window counts, including outside MacroBoard.'
+          'Runs after every set of wheel notches in this direction. A pause or reversal resets the partial count. ' +
+            'Sleep off blocks physical scroll in this direction while armed.'
         );
       },
     };
@@ -604,7 +597,8 @@ this.appendDummyInput()
         this.appendDummyInput().appendField('time(s)');
         this.appendStatementInput('DO').appendField('do');
         this.setTooltip(
-          'Runs the blocks below N times, one after another.\n\nThe "forever" chip loops until Stop.'
+          'Runs the blocks below N times, one after another.\n\nThe "forever" chip loops until Stop. ' +
+            'With one press followed by a fixed wait, the wait sets the time from one press to the next.'
         );
       },
     };

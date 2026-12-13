@@ -11,14 +11,12 @@
  *   holdButton  -> loop the body while held, stop the instant it is released
  *   pixel       -> EDGE-triggered: run once when the pixel BECOMES the colour
  *
- * Everything is deliberately serialized: only one run may be in flight at a time,
- * and triggers that fire during a run are dropped rather than queued. That is what
- * stops a hold-trigger from stacking up thousands of pending runs.
+ * Only one run may be in flight at a time. Scroll triggers queue a run for each
+ * completed notch count. Other triggers retain their existing overlap behavior.
  *
  * Arming is INDEPENDENT per macro: any number of macros can be armed at the same
  * time, each with its own hook listeners, pixel watch and press counters. They
- * share the single engine, so a trigger that fires while another macro is still
- * running is dropped (see runSteps) - but being armed is never exclusive.
+ * share the single engine, but being armed is never exclusive.
  */
 
 const { EventEmitter } = require('events');
@@ -37,6 +35,7 @@ function createOrchestrator(deps) {
   const store = deps.store;
 
   const emitter = new EventEmitter();
+  const pendingScrollRuns = new Map();
 
   const engine = new MacroEngine({
     input,
@@ -165,12 +164,30 @@ function createOrchestrator(deps) {
     return result;
   }
 
+  function drainScrollRuns() {
+    if (engine.isRunning()) return;
+    const next = pendingScrollRuns.entries().next();
+    if (next.done) return;
+
+    const [arm, count] = next.value;
+    pendingScrollRuns.delete(arm);
+    if (count > 1) pendingScrollRuns.set(arm, count - 1);
+    runSteps(arm.steps, 'trigger: scroll ' + arm.start.direction).catch((err) => log('error', err.message));
+  }
+
+  engine.on('finished', () => {
+    // Let the completed run publish its status before starting the next one.
+    if (pendingScrollRuns.size) setImmediate(drainScrollRuns);
+  });
+
   function stop(reason) {
+    pendingScrollRuns.clear();
     const wasRunning = engine.stop(reason || 'Stopped');
     // Stop halts the RUN, not the arming: an armed hold-trigger must also drop
     // its held-button loop or it would immediately start the body again.
     state.arms.forEach((arm) => {
       if (arm.holdActive) arm.holdActive = false;
+      if (arm.start.kind === C.START.SCROLL) arm.scrollDelta = 0;
     });
     if (wasRunning) {
       // Belt and braces: release anything the interrupted macro still holds.
@@ -198,6 +215,7 @@ function createOrchestrator(deps) {
 
   /** Release every listener/timer/watch belonging to one armed macro. */
   function teardownArm(arm) {
+    pendingScrollRuns.delete(arm);
     // Un-register the "sleep" block FIRST. A trigger that keeps blocking the
     // key after it has been disarmed would silently break every other app on
     // the machine, so this must not be skipped on any path.
@@ -558,73 +576,48 @@ function createOrchestrator(deps) {
     if (arm.scheduleTimer.unref) arm.scheduleTimer.unref();
   }
 
-  /**
-   * The wheel trigger.
-   *
-   * EDGE-triggered, deliberately. One flick of a wheel delivers a burst of a
-   * dozen or more events, and a level trigger would run the macro a dozen times
-   * for a single gesture - or flood the engine until every tick is skipped. So
-   * it fires on the FIRST event of a gesture and stays quiet until the wheel has
-   * been still for SCROLL_GESTURE_END_MS.
-   */
+  // A pause splits partial notch counts into separate gestures.
   const SCROLL_GESTURE_END_MS = 400;
 
   function armScroll(arm) {
-    const wantUp = arm.start.direction === C.SCROLL.UP;
-    let gestureOpen = false;
-    let quietTimer = null;
+    const direction = arm.start.direction;
+    const wantUp = direction === C.SCROLL.UP;
+    const threshold = (arm.start.notches || C.SCROLL.DEFAULT_TRIGGER_NOTCHES) * C.SCROLL.PX_PER_NOTCH;
+    arm.scrollDelta = 0;
+    let previousTime = null;
 
     arm.releaseHook = hook.retain((kind, payload) => {
-      if (kind !== 'wheel') return;
-      if (!payload) return;
+      if (kind !== 'wheel' || !payload || payload.direction !== 3) return;
+      const delta = payload.delta;
+      if (!Number.isFinite(delta) || delta === 0) return;
 
-      // uiohook's `direction` is the AXIS (3 = vertical, 4 = horizontal), not the
-      // up/down sense, and `amount` is a magnitude that is not reliably signed.
-      // The signed value is `rotation`, so that is what decides the direction.
-      if (payload.direction !== undefined && payload.direction !== 3) return;
-
-      const signed = typeof payload.rotation === 'number' && payload.rotation !== 0 ? payload.rotation : payload.amount;
-      if (typeof signed !== 'number' || signed === 0) return;
-
-      // uiohook's `rotation` is POSITIVE when the wheel goes DOWN. Confirmed on real
-      // hardware: with the sign the other way round, "when scrolled up" fired on
-      // a downward scroll.
-      const isUp = signed < 0;
-      if (arm.sawRawWheel === undefined) {
-        arm.sawRawWheel = true;
-        log('info', 'wheel trigger: first raw wheel ' + JSON.stringify({ amount: payload.amount, rotation: payload.rotation, direction: payload.direction }));
+      // The Windows event clock can wrap. A pause or a reversal starts a new
+      // gesture, so a partial notch from another gesture cannot finish this one.
+      const time = Number.isFinite(payload.time) ? payload.time : Date.now();
+      const matches = (delta < 0) === wantUp;
+      if (!matches || (previousTime !== null && (time < previousTime || time - previousTime >= SCROLL_GESTURE_END_MS))) {
+        arm.scrollDelta = 0;
       }
-      if (isUp !== wantUp) return;
+      previousTime = time;
+      if (!matches) return;
 
-      if (gestureOpen) {
-        // Still within one gesture: just push the quiet deadline out.
-        if (quietTimer) clearTimeout(quietTimer);
-        quietTimer = setTimeout(close, SCROLL_GESTURE_END_MS);
-        if (quietTimer.unref) quietTimer.unref();
-        return;
-      }
-
-      gestureOpen = true;
-      runSteps(arm.steps, 'trigger: scroll ' + arm.start.direction).catch((err) => log('error', err.message));
-      quietTimer = setTimeout(close, SCROLL_GESTURE_END_MS);
-      if (quietTimer.unref) quietTimer.unref();
+      arm.scrollDelta += Math.abs(delta);
+      const runs = Math.floor(arm.scrollDelta / threshold);
+      if (!runs) return;
+      arm.scrollDelta %= threshold;
+      pendingScrollRuns.set(arm, (pendingScrollRuns.get(arm) || 0) + runs);
+      drainScrollRuns();
     });
 
-    function close() {
-      gestureOpen = false;
-      if (quietTimer) {
-        clearTimeout(quietTimer);
-        quietTimer = null;
-      }
+    if (!arm.start.suppress) return;
+    arm.releaseSleep = hook.armScrollSuppress?.(direction) || null;
+    if (!arm.releaseSleep) {
+      arm.sleepFailed = true;
+      const message = 'Scroll Sleep is off, but the Windows hook could not block scroll ' + direction +
+        '. The trigger can still run while the scroll reaches the target app.';
+      log('warn', message);
+      emitter.emit('error', message);
     }
-
-    // The trigger must die with the arm, so teardownArm cannot leave a timer
-    // holding a closure over a disarmed macro.
-    const release = arm.releaseHook;
-    arm.releaseHook = () => {
-      close();
-      release();
-    };
   }
 
   /**

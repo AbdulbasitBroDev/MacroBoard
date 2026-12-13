@@ -31,6 +31,9 @@ function makeOrchestrator(opts) {
         if (i >= 0) blocks.splice(i, 1);
       };
     },
+    armScrollSuppress(direction) {
+      return this.armSuppress('scroll:' + direction);
+    },
     mouseBlockingSupported: () => false,
     // Lets a test hand the orchestrator a release function that does nothing,
     // standing in for a build where the block was registered but then lost.
@@ -49,7 +52,7 @@ function makeOrchestrator(opts) {
     shutdown() { listeners.clear(); blocks.length = 0; },
 emit(kind, id) {
       // `id` is either a button id (existing tests) or a full payload object,
-      // which the wheel trigger needs because it reads `amount`, not `button`.
+      // which the wheel trigger needs because it reads a signed wheel delta.
       const payload = id && typeof id === 'object'
         ? Object.assign({ x: 0, y: 0, time: Date.now() }, id)
         : { button: id ? { id, label: id, sim: true } : null, x: 0, y: 0, time: Date.now() };
@@ -621,47 +624,89 @@ test('an unmatched UP echo does not swallow a later genuine DOWN', async () => {
   // for wheel-up and POSITIVE for wheel-down. An earlier build had these the
   // other way round, so "when scrolled up" fired on a downward scroll.
   //
-  // The wheel delivers a BURST of events per gesture, so this is edge-triggered:
-  // one run per flick. A level trigger would fire a dozen times and flood the
-  // engine until every tick was skipped.
-
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const nextTurn = () => new Promise(setImmediate);
 
-  /** A real-shaped wheel event. DOWN is rotation +120, UP is rotation -120. */
-  const wheelEvent = (dir) => ({ amount: 120, rotation: dir === C.SCROLL.UP ? -120 : 120, direction: 3 });
+  const wheelEvent = (dir, delta = 120) => ({ delta: dir === C.SCROLL.UP ? -delta : delta, direction: 3 });
 
-  const wheelArm = (dir, id) => {
-    const { orchestrator, hook } = makeOrchestrator();
+  const wheelArm = (dir, id, fields = {}) => {
+    const { orchestrator, hook, blocks } = makeOrchestrator();
     const statuses = [];
     orchestrator.on('status', (s) => statuses.push(s));
-    orchestrator.arm({ kind: C.START.SCROLL, direction: dir }, [], 'Wheel', id);
-    return { orchestrator, hook, runs: () => statuses.filter((s) => s && s.lastRun).length };
+    orchestrator.arm({ kind: C.START.SCROLL, direction: dir, ...fields }, [], 'Wheel', id);
+    const runs = () => statuses.filter((s) => s.lastRun?.label === 'trigger: scroll ' + dir).length;
+    return { orchestrator, hook, blocks, runs };
   };
 
-  test('scrolling the right way fires once, not once per wheel click', async () => {
-    const { orchestrator, hook, runs } = wheelArm(C.SCROLL.DOWN, 'w1');
-
-    // A realistic flick: many wheel events in quick succession.
-    for (let i = 0; i < 12; i++) {
-      hook.emit('wheel', wheelEvent(C.SCROLL.DOWN));
-      await sleep(5);
+  test('two scroll notches accumulate partial deltas regardless of the Windows line setting', async () => {
+    const { orchestrator, hook, runs } = wheelArm(C.SCROLL.UP, 'amount', { notches: 2 });
+    for (const delta of [30, 90, 119]) {
+      hook.emit('wheel', { ...wheelEvent(C.SCROLL.UP, delta), amount: 0 });
     }
-    await sleep(30);
-    orchestrator.disarm('w1');
-
-    assert.strictEqual(runs(), 1, 'a single flick must produce exactly ONE run, got ' + runs());
+    assert.strictEqual(runs(), 0);
+    hook.emit('wheel', wheelEvent(C.SCROLL.UP, 1));
+    await nextTurn();
+    orchestrator.disarm('amount');
+    assert.strictEqual(runs(), 1);
   });
 
-  test('a second flick after a pause fires again', async () => {
-    const { orchestrator, hook, runs } = wheelArm(C.SCROLL.DOWN, 'w2');
-
-    for (let i = 0; i < 6; i++) { hook.emit('wheel', wheelEvent(C.SCROLL.DOWN)); await sleep(5); }
-    await sleep(500); // gesture considered finished
-    for (let i = 0; i < 6; i++) { hook.emit('wheel', wheelEvent(C.SCROLL.DOWN)); await sleep(5); }
+  test('pausing or reversing discards partial progress toward a scroll threshold', async () => {
+    const { orchestrator, hook, runs } = wheelArm(C.SCROLL.DOWN, 'reset', { notches: 2 });
+    hook.emit('wheel', { ...wheelEvent(C.SCROLL.DOWN), time: 1000 });
+    hook.emit('wheel', { ...wheelEvent(C.SCROLL.DOWN), time: 1400 });
+    hook.emit('wheel', { ...wheelEvent(C.SCROLL.UP), time: 1440 });
+    hook.emit('wheel', { ...wheelEvent(C.SCROLL.DOWN), time: 1460 });
+    assert.strictEqual(runs(), 0);
+    hook.emit('wheel', { ...wheelEvent(C.SCROLL.DOWN), time: 1490 });
     await sleep(30);
-    orchestrator.disarm('w2');
+    orchestrator.disarm('reset');
+    assert.strictEqual(runs(), 1);
+  });
 
-    assert.strictEqual(runs(), 2, 'two separate flicks must produce two runs');
+  test('scroll Sleep off suppresses the selected direction until disarmed', () => {
+    const { orchestrator, blocks } = wheelArm(C.SCROLL.UP, 'sleep', { suppress: true });
+    assert.deepStrictEqual(blocks, ['scroll:up']);
+    orchestrator.disarm('sleep');
+    assert.deepStrictEqual(blocks, []);
+  });
+
+  test('continuous scrolling runs at every completed notch count', async () => {
+    const { orchestrator, hook, runs } = wheelArm(C.SCROLL.DOWN, 'w1', { notches: 3 });
+    for (let notch = 1; notch <= 12; notch++) {
+      hook.emit('wheel', { ...wheelEvent(C.SCROLL.DOWN), time: 1000 + notch * 5 });
+      await nextTurn();
+      assert.strictEqual(runs(), Math.floor(notch / 3));
+    }
+    orchestrator.disarm('w1');
+  });
+
+  test('one wheel event can queue several counts and carry the extra notch forward', async () => {
+    const { orchestrator, hook, runs } = wheelArm(C.SCROLL.DOWN, 'w2', { notches: 3 });
+    const manual = orchestrator.runSteps([], 'manual');
+    hook.emit('wheel', { ...wheelEvent(C.SCROLL.DOWN, 7 * 120), time: 1000 });
+    assert.strictEqual(runs(), 0);
+    await manual;
+    await nextTurn();
+    await nextTurn();
+    assert.strictEqual(runs(), 2);
+
+    hook.emit('wheel', { ...wheelEvent(C.SCROLL.DOWN, 2 * 120), time: 1010 });
+    await nextTurn();
+    orchestrator.disarm('w2');
+    assert.strictEqual(runs(), 3);
+  });
+
+  test('Stop and disarm discard the pending runs of scroll triggers', async () => {
+    for (const action of ['stop', 'disarm']) {
+      const { orchestrator, hook, runs } = wheelArm(C.SCROLL.DOWN, 'cancel');
+      const manual = orchestrator.runSteps([], 'manual');
+      hook.emit('wheel', wheelEvent(C.SCROLL.DOWN, 360));
+      orchestrator[action]('cancel');
+      await manual;
+      await nextTurn();
+      assert.strictEqual(runs(), 0, action + ' must cancel the pending runs');
+      orchestrator.shutdown();
+    }
   });
 
   test('scrolling UP does not fire a scroll-DOWN macro', async () => {
@@ -687,7 +732,7 @@ test('an unmatched UP echo does not swallow a later genuine DOWN', async () => {
   test('a zero wheel amount is not a direction and fires nothing', async () => {
     const { orchestrator, hook, runs } = wheelArm(C.SCROLL.DOWN, 'w4');
 
-    hook.emit('wheel', { amount: 0, rotation: 0, direction: 3 });
+    hook.emit('wheel', { amount: 3, delta: 0, direction: 3 });
     await sleep(30);
     orchestrator.disarm('w4');
 
@@ -699,14 +744,14 @@ test('an unmatched UP echo does not swallow a later genuine DOWN', async () => {
 
     // direction 4 = HORIZONTAL. Firing on it would mean tilting the wheel sideways
     // runs a scroll-down macro.
-    hook.emit('wheel', { amount: 120, rotation: -120, direction: 4 });
+    hook.emit('wheel', { delta: -120, direction: 4 });
     await sleep(30);
     orchestrator.disarm('w6');
 
     assert.strictEqual(runs(), 0, 'a horizontal wheel must not fire a vertical trigger');
   });
 
-  test('a wheel trigger leaves no timer behind after disarm', async () => {
+  test('scrolling after disarm cannot trigger a run', async () => {
     const { orchestrator, hook, runs } = wheelArm(C.SCROLL.DOWN, 'w5');
 
     for (let i = 0; i < 4; i++) { hook.emit('wheel', wheelEvent(C.SCROLL.DOWN)); await sleep(5); }

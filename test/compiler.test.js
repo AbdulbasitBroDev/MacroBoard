@@ -48,6 +48,22 @@ test('manual start compiles its body in order', () => {
 
 // ------------------------------------------------------------- sleep switch
 
+test('a scroll trigger compiles its saved notch count and inverted Sleep switch', () => {
+  const { compiler } = makeCompiler();
+  const result = compiler.compileState(block(C.START.SCROLL, { DIR: 'up', NOTCHES: 3, SUPPRESS: 'FALSE' }));
+  assert.deepStrictEqual(result.start, {
+    kind: constants.START.SCROLL, type: C.START.SCROLL, direction: 'up', notches: 3, suppress: true,
+  });
+  assert.strictEqual(compiler.describeStart(result.start), 'when scrolled up 3 notches');
+});
+
+test('an older scroll trigger defaults to one notch and passes through', () => {
+  const { compiler } = makeCompiler();
+  const result = compiler.compileState(block(C.START.SCROLL, { DIR: 'down' }));
+  assert.strictEqual(result.start.notches, 1);
+  assert.strictEqual(result.start.suppress, false);
+});
+
 test('the sleep control is a switch field, not a checkbox', () => {
   // The switch subclasses FieldCheckbox so saved macros (which store
   // SUPPRESS as "TRUE"/"FALSE") keep loading unchanged. If someone swaps it for

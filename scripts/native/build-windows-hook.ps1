@@ -1,7 +1,8 @@
 param(
     [Parameter(Mandatory)][string]$CompilerBin,
     [Parameter(Mandatory)][string]$NodeSource,
-    [Parameter(Mandatory)][string]$BuildDirectory
+    [Parameter(Mandatory)][string]$BuildDirectory,
+    [string]$OutputDirectory
 )
 
 $ErrorActionPreference = 'Stop'
@@ -14,6 +15,10 @@ if ($package.version -ne '1.6.4') { throw "The hook patch targets uiohook-napi-s
 $node = (Get-Command node.exe).Source
 $headers = (Resolve-Path -LiteralPath (Join-Path $NodeSource 'include/node')).Path
 $work = (New-Item -Path $BuildDirectory -ItemType Directory -Force).FullName
+if (-not $OutputDirectory) {
+    $OutputDirectory = Join-Path $project 'src/main/native/uiohook/prebuilds/win32-x64'
+}
+$output = (New-Item -Path $OutputDirectory -ItemType Directory -Force).FullName
 $source = (New-Item -Path (Join-Path $work ('uiohook-' + [Guid]::NewGuid().ToString('N'))) -ItemType Directory).FullName
 foreach ($name in 'libuiohook', 'src') { Copy-Item -LiteralPath (Join-Path $dependency $name) -Destination $source -Recurse }
 
@@ -26,7 +31,8 @@ Push-Location -LiteralPath $source
 $previousPath = $env:Path
 try {
     $env:Path = $CompilerBin + [IO.Path]::PathSeparator + $previousPath
-    Invoke-BuildTool git @('apply', (Join-Path $PSScriptRoot 'uiohook-physical-keys.patch'))
+    Invoke-BuildTool git @('apply', (Join-Path $PSScriptRoot 'uiohook-physical-keys.patch'),
+        (Join-Path $PSScriptRoot 'uiohook-scroll-trigger.patch'))
 
     $symbols = Invoke-BuildTool (Join-Path $CompilerBin 'objdump.exe') @('-p', $node) |
         ForEach-Object {
@@ -40,8 +46,6 @@ try {
     @('LIBRARY node.exe', 'EXPORTS') + @($symbols) | Set-Content -LiteralPath 'node.def' -Encoding ascii
     Invoke-BuildTool (Join-Path $CompilerBin 'dlltool.exe') @('--input-def', 'node.def', '--output-delaylib', 'node-delay.a')
 
-    $output = Join-Path $project 'src/main/native/uiohook/prebuilds/win32-x64'
-    New-Item -Path $output -ItemType Directory -Force | Out-Null
     $binary = Join-Path $output 'uiohook.napi.node'
     Invoke-BuildTool (Join-Path $CompilerBin 'gcc.exe') @(
         '-m64', '-O2', '-shared', '-static-libgcc', '-D_WIN32_WINNT=0x0600',

@@ -1,0 +1,126 @@
+diff --git a/libuiohook/include/uiohook.h b/libuiohook/include/uiohook.h
+--- a/libuiohook/include/uiohook.h
++++ b/libuiohook/include/uiohook.h
+@@ -112,7 +112,12 @@
+     uint16_t amount;
+     int16_t rotation;
+     uint8_t direction;
++    int16_t delta;
+ } mouse_wheel_event_data;
++
++#ifdef _WIN32
++void hook_set_wheel_suppress_mask(uint32_t mask);
++#endif
+ 
+ typedef struct _uiohook_event {
+     event_type type;
+diff --git a/libuiohook/src/windows/input_hook.c b/libuiohook/src/windows/input_hook.c
+--- a/libuiohook/src/windows/input_hook.c
++++ b/libuiohook/src/windows/input_hook.c
+@@ -26,6 +26,11 @@
+ // Thread and hook handles.
+ static DWORD hook_thread_id = 0;
+ static HHOOK keyboard_event_hhook = NULL, mouse_event_hhook = NULL;
++static volatile LONG wheel_suppress_mask = 0;
++
++void hook_set_wheel_suppress_mask(uint32_t mask) {
++    InterlockedExchange(&wheel_suppress_mask, (LONG) mask);
++}
+ static HWINEVENTHOOK win_event_hhook = NULL;
+ 
+ // The handle to the DLL module pulled in DllMain on DLL_PROCESS_ATTACH.
+@@ -441,7 +446,15 @@
+     event.data.wheel.x = (int16_t) mshook->pt.x;
+     event.data.wheel.y = (int16_t) mshook->pt.y;
+ 
++    event.data.wheel.delta = (int16_t) HIWORD(mshook->mouseData);
+     event.data.wheel.rotation = get_scroll_wheel_rotation(mshook->mouseData, direction);
++
++    if (direction == WHEEL_VERTICAL_DIRECTION && event.data.wheel.delta != 0) {
++        const LONG direction_bit = event.data.wheel.delta > 0 ? 1 : 2;
++        if (InterlockedCompareExchange(&wheel_suppress_mask, 0, 0) & direction_bit) {
++            event.reserved = 0x01;
++        }
++    }
+ 
+     UINT  uiAction = SPI_GETWHEELSCROLLCHARS;
+     if (direction == WHEEL_VERTICAL_DIRECTION) {
+@@ -478,7 +491,15 @@
+ }
+ 
+ LRESULT CALLBACK mouse_hook_event_proc(int nCode, WPARAM wParam, LPARAM lParam) {
++    if (nCode < 0) {
++        return CallNextHookEx(mouse_event_hhook, nCode, wParam, lParam);
++    }
++
+     MSLLHOOKSTRUCT *mshook = (MSLLHOOKSTRUCT *) lParam;
++    if ((wParam == WM_MOUSEWHEEL || wParam == WM_MOUSEHWHEEL) && (mshook->flags & LLMHF_INJECTED)) {
++        return CallNextHookEx(mouse_event_hhook, nCode, wParam, lParam);
++    }
++
+     switch (wParam) {
+         case WM_LBUTTONDOWN:
+             set_modifier_mask(MASK_BUTTON1);
+diff --git a/src/lib/addon.c b/src/lib/addon.c
+--- a/src/lib/addon.c
++++ b/src/lib/addon.c
+@@ -129,6 +129,11 @@
+     status = napi_create_uint32(env, event->data.wheel.direction, &e_direction);
+     NAPI_FATAL_IF_FAILED(status, "uiohook_to_js_event", "napi_create_uint32");
+ 
++#ifdef _WIN32
++    napi_value e_delta;
++    status = napi_create_int32(env, event->data.wheel.delta, &e_delta);
++    NAPI_FATAL_IF_FAILED(status, "uiohook_to_js_event", "napi_create_int32");
++#endif
+     napi_value e_rotation;
+     status = napi_create_int32(env, event->data.wheel.rotation, &e_rotation);
+     NAPI_FATAL_IF_FAILED(status, "uiohook_to_js_event", "napi_create_int32");
+@@ -146,6 +151,9 @@
+       { "amount",    NULL, NULL, NULL, NULL, e_amount,    napi_enumerable, NULL },
+       { "direction", NULL, NULL, NULL, NULL, e_direction, napi_enumerable, NULL },
+       { "rotation",  NULL, NULL, NULL, NULL, e_rotation,  napi_enumerable, NULL },
++#ifdef _WIN32
++      { "delta",     NULL, NULL, NULL, NULL, e_delta,     napi_enumerable, NULL },
++#endif
+     };
+     status = napi_define_properties(env, event_obj, sizeof(descriptors) / sizeof(descriptors[0]), descriptors);
+     NAPI_FATAL_IF_FAILED(status, "uiohook_to_js_event", "napi_define_properties");
+@@ -467,6 +475,23 @@
+   return NULL;
+ }
+ 
++#ifdef _WIN32
++static napi_value AddonSetWheelSuppressMask(napi_env env, napi_callback_info info) {
++  size_t argc = 1;
++  napi_value arg;
++  uint32_t mask;
++
++  if (napi_get_cb_info(env, info, &argc, &arg, NULL, NULL) != napi_ok ||
++      argc != 1 || napi_get_value_uint32(env, arg, &mask) != napi_ok || mask > 3) {
++    napi_throw_type_error(env, NULL, "Expected a wheel suppression mask from 0 to 3.");
++    return NULL;
++  }
++
++  hook_set_wheel_suppress_mask(mask);
++  return NULL;
++}
++#endif
++
+ NAPI_MODULE_INIT() {
+   napi_status status;
+   napi_value export_fn;
+@@ -491,6 +516,13 @@
+   status = napi_set_named_property(env, exports, "setKeyboardSuppressShortcuts", export_fn);
+   NAPI_FATAL_IF_FAILED(status, "NAPI_MODULE_INIT", "napi_set_named_property");
+ 
++#ifdef _WIN32
++  status = napi_create_function(env, NULL, 0, AddonSetWheelSuppressMask, NULL, &export_fn);
++  NAPI_FATAL_IF_FAILED(status, "NAPI_MODULE_INIT", "napi_create_function");
++  status = napi_set_named_property(env, exports, "setWheelSuppressMask", export_fn);
++  NAPI_FATAL_IF_FAILED(status, "NAPI_MODULE_INIT", "napi_set_named_property");
++#endif
++
+   status = napi_add_env_cleanup_hook(env, AddonCleanUp, NULL);
+   NAPI_FATAL_IF_FAILED(status, "NAPI_MODULE_INIT", "napi_add_env_cleanup_hook");
+ 

@@ -47,6 +47,7 @@
     },
     "files": [
       "src/**/*",
+      "build/icon.png",
       "package.json",
       "!**/*.map"
     ],
@@ -55,6 +56,7 @@
       "url": "https://REPLACE-ME.example.com/MacroBoard"
     },
     "win": {
+      "icon": "build/icon.ico",
       "target": [
         "nsis",
         "portable",

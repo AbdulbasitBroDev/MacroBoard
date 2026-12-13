@@ -169,8 +169,9 @@ function createInputService(deps) {
     return true;
   }
 
-  async function downTarget(t) {
+  async function downTarget(t, onDispatch) {
     noteSynth(t.id, 'down');
+    if (onDispatch) onDispatch();
     return t.isMouse ? t.mouse.pressButton(t.button) : t.keyboard.pressKey(t.key);
   }
 
@@ -388,7 +389,7 @@ function createInputService(deps) {
      * kind of action.
      *
      * @param {string} buttonId
-     * @param {number} count
+     * @param {number} count number of presses, or Infinity with a stop callback
      * @param {number} gapMs
      * @param {object} [opts]
      * @param {() => boolean} [opts.shouldStop] abort the burst partway through
@@ -406,6 +407,10 @@ function createInputService(deps) {
       const yieldToLoop = opts.yieldToEventLoop || yieldToEventLoop;
       const n = Math.max(0, Math.floor(Number(count) || 0));
       const period = Math.max(0, Number(gapMs) || 0);
+      const continuous = n === Infinity;
+      if (continuous && typeof opts.shouldStop !== 'function') {
+        throw new TypeError('A continuous press needs a stop callback.');
+      }
       let pressed = 0;
 
       // Absolute deadlines: click i is due at start + i*period. Whatever the
@@ -413,12 +418,19 @@ function createInputService(deps) {
       // instead of drifting slower with every press.
       const startedAt = process.hrtime.bigint();
       const nsPerMs = 1000000n;
+      const periodNs = continuous ? BigInt(Math.round(period * 1e6)) : 0n;
+      let nextPressAt = startedAt;
+      const markPressStart = continuous ? () => {
+        // Use this press's dispatch time so a late press does not shorten
+        // the following interval to catch up.
+        nextPressAt = process.hrtime.bigint() + periodNs;
+      } : undefined;
 
       for (let i = 0; i < n; i++) {
         if (opts.shouldStop && opts.shouldStop()) break;
 
         if (i > 0 && period > 0) {
-          const dueAt = startedAt + BigInt(Math.round(i * period)) * nsPerMs;
+          const dueAt = continuous ? nextPressAt : startedAt + BigInt(Math.round(i * period)) * nsPerMs;
           let remainingMs = Number(dueAt - process.hrtime.bigint()) / 1e6;
           if (remainingMs > 0) {
             // Short waits spin (sub-ms accurate). Long waits must NOT spin: a
@@ -426,10 +438,11 @@ function createInputService(deps) {
             // the UI would appear frozen.
             if (remainingMs <= SPIN_LIMIT_MS) spin(remainingMs);
             else await precise(remainingMs, { shouldStop: opts.shouldStop });
+            if (opts.shouldStop && opts.shouldStop()) break;
           }
         }
 
-        await downTarget(target);
+        await downTarget(target, markPressStart);
         await upTarget(target);
         pressed++;
 

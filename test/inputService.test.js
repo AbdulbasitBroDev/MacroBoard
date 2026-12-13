@@ -185,6 +185,18 @@ test('a long gap yields instead of spinning, so Stop can land', async () => {
   assert.strictEqual(preciseCalls, 2, 'both inter-click gaps should have used the yielding wait');
 });
 
+test('a continuous press stops during its interval before sending the next pair', async () => {
+  const { service, nut } = makeBurstService();
+  let stopped = false;
+  const result = await service.pressBurst('mouse:1', Infinity, 500, {
+    shouldStop: () => stopped,
+    preciseSleep: async () => { stopped = true; },
+  });
+  assert.strictEqual(result.pressed, 1);
+  assert.strictEqual(result.aborted, true);
+  assert.deepStrictEqual(nut.calls.map(({ name }) => name), ['mouse.pressButton', 'mouse.releaseButton']);
+});
+
 test('shouldStop aborts a burst partway through', async () => {
   const { service } = makeBurstService();
   let n = 0;

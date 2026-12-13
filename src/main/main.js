@@ -355,6 +355,7 @@ function createWindow() {
     minHeight: 640,
     backgroundColor: constants.COLOURS.background,
     title: 'MacroBoard',
+    icon: path.join(__dirname, '..', '..', 'build', 'icon.png'),
     show: false,
     autoHideMenuBar: true,
     webPreferences: {

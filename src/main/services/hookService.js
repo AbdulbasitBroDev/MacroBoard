@@ -1,6 +1,7 @@
 'use strict';
 
 const { loadNativeHook, windowsPhysicalKeys } = require('./nativeHook');
+const { SCROLL } = require('../../shared/constants');
 
 /**
  * HookService - global input DETECTION (and optional suppression).
@@ -33,19 +34,9 @@ function createHookService(deps) {
    */
   const liveSuppressions = new Set();
 
-  /**
-   * MOUSE BUTTONS THAT ARE NEVER BLOCKED.
-   *
-   * This is ALL of them, and it is a capability limit rather than a policy
-   * choice: the hook module in use consumes keyboard events only, and no
-   * published build consumes mouse ones. Making it work would mean shipping a
-   * locally compiled native addon, which is not worth a C++ toolchain for a
-   * macro builder - so the switch reports the limit instead of pretending.
-   *
-   * Left click is doubly out of scope: even with a capable build, blocking it
-   * while a trigger is armed would stop the macro's own clicks from landing.
-   */
-  const NEVER_BLOCK_MOUSE_BUTTONS = new Set([1, 2, 3, 4, 5]);
+  // Multiple triggers can suppress the same direction independently.
+  const scrollSuppressions = [new Set(), new Set()];
+  let setWheelSuppressMask = null;
 
   let uio = null;
   let UiohookKey = null;
@@ -55,10 +46,8 @@ function createHookService(deps) {
     // for KEYS. Upstream's addon exports only start/stop/keyTap, so upstream
     // cannot swallow a press no matter what we call from JS.
     //
-    // The fork's worker consumes keyboard events only, so the "sleep" switch
-    // works for keys and deliberately does not apply to mouse buttons - see
-    // NEVER_BLOCK_MOUSE_BUTTONS.
     const mod = loadNativeHook();
+    setWheelSuppressMask = mod.setWheelSuppressMask;
     uio = mod.uIOhook;
     UiohookKey = mod.UiohookKey;
     if (!uio) throw new Error('module loaded but uIOhook export is missing');
@@ -123,6 +112,9 @@ function createHookService(deps) {
       amount: e.amount,
       direction: e.direction,
       rotation: e.rotation,
+      // The patched hook reports raw Windows deltas (positive is up). The
+      // older binding reports whole notches (negative is up).
+      delta: Number.isFinite(e.delta) ? -e.delta : e.rotation * SCROLL.PX_PER_NOTCH,
       clicks: e.clicks,
       raw: e,
       time: e.time,
@@ -153,8 +145,29 @@ function createHookService(deps) {
 
   /** Why mouseBlockable() said no, or null if it can. */
   function mouseBlockReason() {
-    return 'Blocking mouse buttons is not supported: the input library in use can swallow ' +
-      'keystrokes but not mouse clicks. The "sleep" switch works for keys.';
+    return 'Sleep can block keyboard presses and supported wheel directions. Mouse button clicks pass through.';
+  }
+
+  function updateScrollSuppression() {
+    const mask = (scrollSuppressions[0].size ? 1 : 0) | (scrollSuppressions[1].size ? 2 : 0);
+    setWheelSuppressMask(mask);
+  }
+
+  function armScrollSuppress(direction) {
+    if (!available || typeof setWheelSuppressMask !== 'function') return null;
+    const registrations = scrollSuppressions[direction === SCROLL.UP ? 0 : 1];
+    const registration = Symbol('scroll-suppression');
+    registrations.add(registration);
+    try {
+      updateScrollSuppression();
+    } catch (err) {
+      registrations.delete(registration);
+      log('warn', 'could not block scroll ' + direction + ': ' + err.message);
+      return null;
+    }
+    return () => {
+      if (registrations.delete(registration)) updateScrollSuppression();
+    };
   }
 
   function ensureStarted() {    if (!available) return;
@@ -184,6 +197,7 @@ function createHookService(deps) {
     reason,
     keyCodes: UiohookKey,
     keyboardEventsArePhysical: available && windowsPhysicalKeys,
+    armScrollSuppress,
 
     isRunning() {
       return started;
@@ -358,6 +372,10 @@ function createHookService(deps) {
 
     shutdown() {
       if (!available) return;
+      if (scrollSuppressions[0].size || scrollSuppressions[1].size) {
+        scrollSuppressions.forEach((registrations) => registrations.clear());
+        updateScrollSuppression();
+      }
       // Drop every block first. A suppression rule that outlives the app would
       // keep eating that key system-wide, with nothing left to unregister it.
       for (const id of Array.from(liveSuppressions)) {

@@ -143,9 +143,9 @@ Electron app carries; there is no way to avoid it short of not using Electron.
 
 ### The icon
 
-`build/icon.png` (512x512) is the source; electron-builder converts it to a
-multi-resolution `.ico` and applies it to the installer and the executable.
-Replace that file and rebuild to rebrand.
+`build/icon.png` supplies the editor and window icon. Electron-builder uses the
+multi-resolution `build/icon.ico` for the Windows installer and executable.
+The tray uses `src/assets/tray.png`.
 
 ### Shipping it unsigned
 
@@ -460,10 +460,8 @@ Both show up in the diagnostics dump under `schedules`, along with `skippedTicks
 trigger with its **own body**, and pressing Arm arms all of them. Pressing the button again disarms
 every trigger belonging to that macro.
 
-Only one hat can *run* at a time, because the engine executes a single macro at a time. If two
-triggers fire together the second is skipped and the activity log says
-`ignored a trigger while a run was already in flight` - the same thing that already happened when
-two separate macros were armed.
+The engine runs one macro at a time. Completed scroll counts wait their turn. If another
+trigger fires while the engine is busy, the activity log records that it was skipped.
 
 If you delete every start block, a default `when Run is pressed` is recreated automatically, so the
 workspace is never unusable.
@@ -776,7 +774,7 @@ input library takes a raw wheel delta, not a count of notches.
 | Block | Notes |
 | --- | --- |
 | `scroll [360] px up/down within [0] ms` | One wheel **event per click**, each carrying a full notch of delta. Firing faster than ~12ms and apps coalesce the burst and discard the rest, so that gap is a floor, not a preference. `within` is the total time for the whole scroll. |
-| `when scrolled up/down run` | Edge-triggered: one run per **gesture**, not per wheel click, then it re-arms after 400ms of quiet. Horizontal wheels are ignored. |
+| `when scrolled up/down sleep N notch(es) run` | Runs after every N wheel notches in the selected direction. Complete counts wait their turn if a macro is already running. A pause of 400 ms or a reversal resets a partial count. Turn Sleep off to block physical scrolling in that direction while armed. Macro-generated scrolls still reach the target app. |
 
 Pixel amounts are converted at 120px per click, but the distance the content
 actually moves is decided by the app being scrolled - a browser and a game will

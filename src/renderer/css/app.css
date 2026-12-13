@@ -81,25 +81,7 @@ kbd {
 
 .brand { display: flex; align-items: center; gap: 10px; }
 
-.brand-mark {
-  display: grid;
-  place-items: center;
-  width: 34px;
-  height: 34px;
-  border-radius: 9px;
-  background: var(--accent);
-  color: var(--accent-ink);
-}
-
-.brand-mark::before {
-  content: "";
-  width: 7px;
-  height: 7px;
-  border-radius: 2px;
-  background: currentColor;
-  box-shadow: 9px 0 currentColor, 0 9px currentColor, 9px 9px rgba(16, 39, 30, 0.35);
-  transform: translate(-4.5px, -4.5px);
-}
+.brand-mark { flex: none; }
 
 .brand-name { font-size: 17px; font-weight: 700; letter-spacing: -0.3px; }
 

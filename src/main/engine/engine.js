@@ -493,14 +493,12 @@ case STEP.MOVE_BY:
     const button = step.button;
     if (count.clamped) this._log('warn', 'press count clamped to ' + LIMITS.MAX_PRESS_COUNT);
 
-    // A `forever` count, a random count, or an input port with no burst support
-    // (a test double, or a future nut-js without the provider registry) all fall
-    // back to the plain loop below.
-    const simple = count.forever || count.kind === SLOT.RANGE || typeof this.input.pressBurst !== 'function';
+    const fixedForeverGap = step.gapMs?.kind === SLOT.NUMBER && step.gapMs.value > 0;
+    const simple = (count.forever && !fixedForeverGap) ||
+      count.kind === SLOT.RANGE || typeof this.input.pressBurst !== 'function';
     if (!simple) {
-      // FIXED COUNT: hand the whole run to the input layer, which dispatches the
-      // events back to back and spins the gap precisely. Two separate awaited
-      // OS-timer sleeps per press cannot hit the requested rate; this can.
+      // The input layer measures intervals between press starts and observes
+      // Stop even during a continuous run.
       const gap = this.resolveSlot(step.gapMs, { cap: LIMITS.MAX_GAP_MS });
       if (gap.forever) {
         // Deliberately degenerate case: hang after the first press until Stop.
@@ -606,6 +604,17 @@ case STEP.MOVE_BY:
     const count = this.resolveSlot(step.count, { cap: LIMITS.MAX_REPEAT_COUNT });
     if (count.clamped) this._log('warn', 'repeat count clamped to ' + LIMITS.MAX_REPEAT_COUNT);
     const body = step.body || [];
+    const [press, wait] = body;
+    if (count.forever && body.length === 2 && typeof this.input?.pressBurst === 'function' &&
+        press?.type === STEP.PRESS_KEY && press.count?.kind === SLOT.NUMBER && press.count.value === 1 &&
+        press.gapMs?.kind === SLOT.NUMBER && press.gapMs.value === 0 &&
+        wait?.type === STEP.WAIT && wait.ms?.kind === SLOT.NUMBER &&
+        wait.ms.value > 0 && wait.ms.value <= LIMITS.MAX_GAP_MS) {
+      // A single press followed by a fixed wait is a continuous repeat interval.
+      // Hand off the whole sequence so step logging and input time fit within it.
+      await this._doPressKey({ ...press, count: { kind: SLOT.FOREVER }, gapMs: wait.ms }, ctx);
+      return FLOW.NEXT;
+    }
     let i = 0;
     for (;;) {
       ctx.token.check();

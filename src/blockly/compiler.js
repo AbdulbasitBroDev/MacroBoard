@@ -514,9 +514,10 @@
         return {
           kind: C.START.SCROLL,
           type: state.type,
-          // Anything that is not explicitly "up" means "down", so a hand-edited
-          // or older file can never produce a trigger that never fires.
           direction: textField(state, 'DIR', C.SCROLL.DOWN) === C.SCROLL.UP ? C.SCROLL.UP : C.SCROLL.DOWN,
+          notches: Math.max(1, Math.min(C.SCROLL.MAX_TRIGGER_NOTCHES,
+            Math.round(Number(fieldValue(state, 'NOTCHES', C.SCROLL.DEFAULT_TRIGGER_NOTCHES))) || C.SCROLL.DEFAULT_TRIGGER_NOTCHES)),
+          suppress: !checkboxField(state, 'SUPPRESS', true),
         };
       default:
         ctx.errors.push('Unsupported start block "' + state.type + '".');
@@ -542,8 +543,10 @@
         return 'when pixel (' + start.x + ',' + start.y + ') becomes ' + start.colour;
       case C.START.EVERY:
         return 'every ' + start.seconds + 's';
-      case C.START.SCROLL:
-        return 'when scrolled ' + start.direction;
+      case C.START.SCROLL: {
+        const notches = start.notches || C.SCROLL.DEFAULT_TRIGGER_NOTCHES;
+        return 'when scrolled ' + start.direction + ' ' + notches + (notches === 1 ? ' notch' : ' notches');
+      }
       case C.START.AT: {
         var hh = String(start.hour);
         var mm = String(start.minute);
